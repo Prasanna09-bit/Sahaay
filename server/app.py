@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, RedirectResponse, HTMLResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -146,6 +146,18 @@ def create_alert(body: CreateAlert, request: Request):
         return alert_json(alert_or_404(con, alert_id))
 
 
+@app.get("/api/caregiver/alert")
+def caregiver_alert(token: str):
+    with connect() as con:
+        row = by_token(con, token)
+        if not row:
+            raise HTTPException(404, "Alert link not found")
+        result = {key: row[key] for key in ("alert_id", "state", "intent", "lang", "elder_name")}
+        if row["state"] == "ACK":
+            result["elder_phone"] = row["elder_phone"]
+        return result
+
+
 @app.post("/api/alerts/{alert_id}/actions")
 def action(alert_id: str, body: Action):
     with connect(write=True) as con:
@@ -268,11 +280,16 @@ def service_worker():
 
 @app.get("/")
 def home():
-    if (WEB / "elder" / "index.html").exists():
-        return RedirectResponse("/elder/")
-    return HTMLResponse("<h1>Sahaay</h1>")
+    return RedirectResponse("/elder/" if (WEB / "elder" / "index.html").exists() else "/caregiver/")
 
 
+@app.get("/caregiver/")
+def caregiver():
+    return FileResponse(WEB / "caregiver" / "index.html",
+                        headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+
+
+app.mount("/caregiver", StaticFiles(directory=WEB / "caregiver"))
 for directory in ("elder", "js", "i18n"):
     if (WEB / directory).is_dir():
         app.mount(f"/{directory}", StaticFiles(directory=WEB / directory, html=True))

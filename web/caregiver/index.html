@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Sahaay · Caregiver</title>
+  <link rel="stylesheet" href="/caregiver/styles.css">
+  <script src="/caregiver/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <a class="brand" href="/caregiver/">Sahaay</a>
+    <section id="pair" hidden>
+      <h1>Enable caregiver alerts</h1>
+      <form id="pair-form">
+        <label>Caregiver ID <input name="caregiver_id" required autocapitalize="none"></label>
+        <label>Pairing code <input name="pairing_code" required autocomplete="off"></label>
+        <button>Enable notifications</button>
+      </form>
+    </section>
+    <section id="alert" hidden>
+      <h1 id="elder"></h1>
+      <p id="intent"></p>
+      <button id="ack" aria-describedby="hold-hint">Hold to say “On my way”</button>
+      <p id="hold-hint">Hold for just under one second.</p>
+      <a id="call" class="button" hidden></a>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
