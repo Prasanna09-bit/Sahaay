@@ -1,0 +1,12 @@
+.env*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+vapid.json
+data/
+*.db
+*.db-wal
+*.db-shm
+*.py[cod]
+vapid.tmp

@@ -1,0 +1,11 @@
+services:
+  sahaay:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - sahaay-data:/data
+    environment:
+      SAHAAY_DEMO: "1"
+volumes:
+  sahaay-data:

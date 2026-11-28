@@ -1,0 +1,3 @@
+{$SAHAAY_HOST} {
+    reverse_proxy localhost:8080
+}
