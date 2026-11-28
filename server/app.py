@@ -243,6 +243,50 @@ def paired_caregiver(con, caregiver_id, code):
     return bool(row and compare_digest(row["pairing_code"].encode(), code.encode()))
 
 
+@app.websocket("/ws/caregiver")
+async def caregiver_stream(ws: WebSocket):
+    await ws.accept()
+    try:
+        body = await asyncio.wait_for(ws.receive_json(), timeout=5)
+        caregiver_id, code = body["caregiver_id"], body["pairing_code"]
+        with connect() as con:
+            authorized = paired_caregiver(con, caregiver_id, code)
+    except (ValueError, KeyError, TypeError, AttributeError, asyncio.TimeoutError):
+        await ws.close(1008)
+        return
+    except WebSocketDisconnect:
+        return
+    if not authorized:
+        await ws.close(1008)
+        return
+    await ws.send_json({"type": "ready"})
+    sent = set()
+    try:
+        while True:
+            with connect() as con:
+                if not paired_caregiver(con, caregiver_id, code):
+                    await ws.close(1008)
+                    return
+                jobs = con.execute(
+                    """SELECT d.token FROM deliveries d JOIN alerts a ON a.id=d.alert_id
+                       WHERE d.caregiver_id=? AND d.level=a.level
+                       AND a.state IN ('SENT','PUSHED','SEEN','ESCALATED')
+                       ORDER BY a.created_at, a.id""",
+                    (caregiver_id,),
+                ).fetchall()
+            for job in jobs:
+                token = job["token"]
+                if token not in sent:
+                    await ws.send_json({"type": "alert", "token": token})
+                    sent.add(token)
+            with suppress(asyncio.TimeoutError):
+                message = await asyncio.wait_for(ws.receive(), timeout=0.25)
+                if message["type"] == "websocket.disconnect":
+                    return
+    except (WebSocketDisconnect, OSError):
+        return
+
+
 @app.get("/api/push/vapid")
 def vapid_public():
     return {"public_key": app.state.keys["public"]}

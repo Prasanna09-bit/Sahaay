@@ -10,6 +10,7 @@ const holdDuration = 800;
 let token = query.get("token");
 let current;
 let hold;
+let fallback;
 
 async function api(path, body) {
   const response = await fetch(path, {
@@ -65,6 +66,63 @@ form.addEventListener("submit", async event => {
   } finally {
     button.disabled = false;
   }
+});
+
+function playSiren(audio) {
+  const tone = audio.createOscillator();
+  const volume = audio.createGain();
+  volume.gain.value = 0.15;
+  tone.connect(volume).connect(audio.destination);
+  for (let step = 0; step < 6; step++) {
+    tone.frequency.setValueAtTime(step % 2 ? 680 : 900, audio.currentTime + step * 0.5);
+  }
+  tone.start();
+  tone.stop(audio.currentTime + 3);
+}
+
+document.querySelector("#fallback").addEventListener("click", async () => {
+  if (!form.reportValidity()) return;
+  if (fallback) {
+    fallback.close();
+    fallback = null;
+  }
+  const audio = new AudioContext();
+  try {
+    await audio.resume();
+  } catch (error) {
+    status.textContent = error.message;
+    return;
+  }
+  const url = new URL("/ws/caregiver", location.origin);
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  const socket = new WebSocket(url);
+  fallback = socket;
+  socket.onopen = () => socket.send(JSON.stringify(credentials()));
+  socket.onmessage = async event => {
+    const message = JSON.parse(event.data);
+    if (message.type === "ready") {
+      status.textContent = "Keep this page open to hear incoming alerts.";
+      return;
+    }
+    playSiren(audio);
+    token = message.token;
+    const link = new URL(location.pathname, location.origin);
+    link.searchParams.set("token", token);
+    status.textContent = "";
+    const open = document.createElement("a");
+    open.href = link;
+    open.textContent = "Open incoming alert";
+    status.append(open);
+  };
+  socket.onclose = event => {
+    audio.close().catch(() => {});
+    if (fallback === socket) {
+      fallback = null;
+      status.textContent = event.code === 1008
+        ? "Check the caregiver ID and pairing code."
+        : "Live alerts disconnected. Enable them again to reconnect.";
+    }
+  };
 });
 
 async function action(kind) {
