@@ -1,16 +1,156 @@
+import asyncio
+import logging
 import os
-import sqlite3
+from contextlib import asynccontextmanager
 from pathlib import Path
+from secrets import compare_digest, token_urlsafe
+from typing import Literal
+from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
-app = FastAPI()
-data = Path(os.getenv("SAHAAY_DATA", "/data"))
+from scripts.seed import main as seed_on_boot
+from server.db import alert_json, append_receipt, connect, deadline, enqueue, reset, stamp
+from server.scheduler import advance
+
+WEB = Path(__file__).resolve().parents[1] / "web"
+DEMO = os.getenv("SAHAAY_DEMO") == "1"
+ACTIVE = {"SENT", "PUSHED", "SEEN", "ESCALATED"}
+LOG = logging.getLogger(__name__)
+
+
+async def schedule():
+    while True:
+        try:
+            await asyncio.to_thread(advance)
+        except Exception:
+            LOG.exception("Scheduler tick failed")
+        await asyncio.sleep(1)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    seed_on_boot()
+    tasks = [asyncio.create_task(schedule())]
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+class CreateAlert(BaseModel):
+    elder_id: str = Field(min_length=1, max_length=80)
+    intent: str = Field(min_length=1, max_length=240)
+    lang: Literal["en", "kn", "hi"]
+
+
+class Action(BaseModel):
+    token: str = Field(min_length=1, max_length=128)
+    action: Literal["seen", "ack", "cancel", "resolve"]
+
+
+def alert_or_404(con, alert_id):
+    row = con.execute("SELECT * FROM alerts WHERE id=?", (alert_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Alert not found")
+    return row
+
+
+def by_token(con, token):
+    return con.execute(
+        """SELECT d.alert_id, d.caregiver_id, a.state, a.intent, a.lang,
+                  e.name AS elder_name, e.phone AS elder_phone
+           FROM deliveries d JOIN alerts a ON a.id=d.alert_id
+           JOIN elders e ON e.id=a.elder_id WHERE d.token=?""",
+        (token,),
+    ).fetchone()
 
 
 @app.get("/health")
 def health():
-    data.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(data / "sahaay.db") as con:
-        con.execute("SELECT 1")
+    with connect() as con:
+        con.execute("SELECT 1 FROM alerts LIMIT 1")
     return {"ok": True, "push": False, "db": True}
+
+
+@app.post("/demo/reset")
+def demo_reset():
+    if not DEMO:
+        raise HTTPException(404)
+    reset()
+    return {"ok": True}
+
+
+@app.get("/demo/pairings")
+def pairings():
+    if not DEMO:
+        raise HTTPException(404)
+    with connect() as con:
+        rows = con.execute('SELECT id, name, pairing_code FROM caregivers ORDER BY "order"')
+        return [dict(row) for row in rows]
+
+
+@app.post("/api/alerts", status_code=201)
+def create_alert(body: CreateAlert, request: Request):
+    origin = os.getenv("SAHAAY_PUBLIC_ORIGIN") or str(request.base_url)
+    origin = origin.rstrip("/")
+    if len(origin) > 300:
+        raise HTTPException(400, "Invalid public origin")
+    now = stamp()
+    alert_id = uuid4().hex
+    with connect(write=True) as con:
+        if not con.execute("SELECT 1 FROM elders WHERE id=?", (body.elder_id,)).fetchone():
+            raise HTTPException(404, "Elder not found")
+        con.execute("INSERT INTO alerts VALUES (?,?,?,?,?,?,?,?,?,?)", (
+            alert_id, body.elder_id, "SENT", body.intent, body.lang, now,
+            deadline(now, 20), 1, token_urlsafe(32), origin,
+        ))
+        append_receipt(con, alert_id, "SENT", body.elder_id)
+        enqueue(con, alert_id, 1)
+        return alert_json(alert_or_404(con, alert_id))
+
+
+@app.post("/api/alerts/{alert_id}/actions")
+def action(alert_id: str, body: Action):
+    with connect(write=True) as con:
+        row = alert_or_404(con, alert_id)
+        state = row["state"]
+        if body.action in {"seen", "ack"}:
+            delivery = by_token(con, body.token)
+            if not delivery or delivery["alert_id"] != alert_id:
+                raise HTTPException(403, "Invalid caregiver token")
+            actor = delivery["caregiver_id"]
+            target = body.action.upper()
+            allowed = state in ACTIVE and state != target
+        else:
+            if not compare_digest(row["token"].encode(), body.token.encode()):
+                raise HTTPException(403, "Invalid alert token")
+            actor = row["elder_id"]
+            target = "CANCELLED" if body.action == "cancel" else "RESOLVED"
+            allowed = state in ACTIVE if body.action == "cancel" else state in {"ACK", "UNREACHABLE"}
+        if allowed:
+            due = row["due_at"] if target == "SEEN" else None
+            con.execute("UPDATE alerts SET state=?, due_at=? WHERE id=?", (target, due, alert_id))
+            append_receipt(con, alert_id, target, actor)
+            state = target
+        return {"alert_id": alert_id, "state": state}
+
+
+@app.get("/")
+def home():
+    if (WEB / "elder" / "index.html").exists():
+        return RedirectResponse("/elder/")
+    return HTMLResponse("<h1>Sahaay</h1>")
+
+
+for directory in ("elder", "js", "i18n"):
+    if (WEB / directory).is_dir():
+        app.mount(f"/{directory}", StaticFiles(directory=WEB / directory, html=True))
