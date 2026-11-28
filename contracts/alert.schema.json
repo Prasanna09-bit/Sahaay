@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Alert",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "elder_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "$ref": "state.schema.json"
+    },
+    "intent": {
+      "type": "string",
+      "minLength": 1
+    },
+    "lang": {
+      "enum": [
+        "en",
+        "hi",
+        "kn"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "due_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "Next UTC scheduler deadline, or null when escalation stops."
+    },
+    "level": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "token": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Elder bearer token for cancel and resolve."
+    }
+  },
+  "required": [
+    "id",
+    "elder_id",
+    "state",
+    "intent",
+    "lang",
+    "created_at",
+    "due_at",
+    "level",
+    "token"
+  ]
+}

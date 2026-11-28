@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Receipt",
+  "type": "object",
+  "properties": {
+    "alert_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "state": {
+      "$ref": "state.schema.json"
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "prev_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": [
+    "alert_id",
+    "seq",
+    "state",
+    "actor",
+    "ts",
+    "prev_hash",
+    "hash"
+  ],
+  "description": "Per-alert sequence starts at 1. The first prev_hash is 64 zeros. Hash UTF-8 alert_id|seq|state|actor|ts|prev_hash with SHA-256 and encode as lowercase hexadecimal."
+}

@@ -31,18 +31,7 @@ A tap opens the alert and records `SEEN`. The caregiver can hold the ACK button 
 
 ## Integration surface for Person A
 
-Review this proposed surface together before copying it into the shared, signed contracts.
-
-| Interface | Request and result |
-| --- | --- |
-| `POST /api/alerts` | Send `elder_id`, `intent` (up to 240 characters), and `lang` (`en`, `hi`, or `kn`). Returns the alert with the elder action token. |
-| `POST /api/alerts/{id}/actions` | Send `token` and `action`. Elder token allows `cancel` and `resolve`; caregiver token allows `seen` and `ack`. Returns `alert_id` and the current `state`. Repeating an action on the same state appends no receipt. |
-| `GET /api/alerts/{id}/receipt?since=n` | Returns ordered receipts with `seq > n`. Sequences start at 1 for each alert. |
-| `/ws/elder/{id}?alert_id=…&since=n` | WebSocket streams receipt rows as `{"type":"receipt", ...}`. Omit both query parameters to receive all alerts for this elder. The reconnect cursor applies to a single alert. An `UNREACHABLE` receipt also produces a state frame with `alert_id`, `seq`, `state`, and `tel`. |
-| `GET /api/push/vapid` | Returns `public_key`, an unpadded base64url P-256 public key. |
-| `POST /api/push/subscribe` | Send `caregiver_id`, `pairing_code`, `endpoint`, and `keys` containing `p256dh` and `auth`. Returns `{"ok":true}`. |
-| `GET /api/caregiver/alert?token=…` | Returns the caregiver view of the alert, including the elder's phone after ACK. |
-| `/ws/caregiver` | Send `caregiver_id` and `pairing_code` as the first JSON message. After a `ready` frame, each current delivery is emitted as `{"type":"alert","token":"…"}`. |
+Review the [proposed JSON contracts](contracts/) together before freezing them. The [endpoint manifest](contracts/endpoints.json) links request, response, and WebSocket schemas. Record both approvals in [the review record](contracts/review.json).
 
 The alert response includes `id`, `elder_id`, `state`, `intent`, `lang`, `created_at`, `due_at`, `level`, and `token`. Timestamps are UTC. `due_at` is null once escalation stops. The server starts at `SENT`; the elder page owns its pre-send states. `ESCALATED` is recorded at 20 and 40 seconds and `UNREACHABLE` at 60 seconds. A restart catches up overdue transitions and skips notifications for expired rungs. If the process dies after claiming a send, the send is logged as indeterminate on recovery and that caregiver is not retried.
 

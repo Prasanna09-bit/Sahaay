@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "State",
+  "enum": [
+    "ARMED",
+    "LISTENING",
+    "SENT",
+    "PUSHED",
+    "SEEN",
+    "ACK",
+    "ESCALATED",
+    "UNREACHABLE",
+    "CANCELLED",
+    "RESOLVED"
+  ],
+  "description": "ARMED and LISTENING are elder-client states. The server creates alerts in SENT."
+}

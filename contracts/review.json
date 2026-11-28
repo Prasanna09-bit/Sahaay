@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "status": "proposed",
+  "reviewers": [
+    {
+      "role": "Person A",
+      "status": "pending"
+    },
+    {
+      "role": "Person B",
+      "status": "pending"
+    }
+  ],
+  "request": "Please review the payload schemas and endpoint manifest against the elder and caregiver flows, flag any discrepancies, and sign off before the contract freeze."
+}

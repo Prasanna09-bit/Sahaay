@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Push",
+  "type": "object",
+  "properties": {
+    "alert_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "elder_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "intent": {
+      "type": "string",
+      "minLength": 1
+    },
+    "lang": {
+      "enum": [
+        "en",
+        "hi",
+        "kn"
+      ]
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Caregiver URL with a bearer token."
+    },
+    "tag": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable per alert and distinct across alerts."
+    },
+    "requireInteraction": {
+      "const": true
+    },
+    "renotify": {
+      "const": true
+    },
+    "vibrate": {
+      "const": [
+        200,
+        100,
+        200,
+        100,
+        200
+      ]
+    },
+    "actions": {
+      "const": [
+        "seen",
+        "ack"
+      ]
+    }
+  },
+  "required": [
+    "alert_id",
+    "elder_name",
+    "intent",
+    "lang",
+    "url",
+    "tag",
+    "requireInteraction",
+    "renotify",
+    "vibrate",
+    "actions"
+  ]
+}

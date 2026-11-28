@@ -1,0 +1,504 @@
+{
+  "version": 1,
+  "description": "Each request, response and message schema uses JSON Schema. Relative references resolve against this directory.",
+  "errorSchema": {
+    "type": "object",
+    "required": [
+      "detail"
+    ],
+    "properties": {
+      "detail": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "http": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "response": {
+        "status": 200,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "type": "boolean"
+            },
+            "push": {
+              "type": "boolean"
+            },
+            "db": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "ok",
+            "push",
+            "db"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/demo/reset",
+      "demoOnly": true,
+      "response": {
+        "status": 200,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true
+            }
+          },
+          "required": [
+            "ok"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/demo/pairings",
+      "demoOnly": true,
+      "response": {
+        "status": 200,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pairing_code": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "pairing_code"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/alerts",
+      "body": {
+        "type": "object",
+        "properties": {
+          "elder_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "intent": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "lang": {
+            "enum": [
+              "en",
+              "hi",
+              "kn"
+            ]
+          }
+        },
+        "required": [
+          "elder_id",
+          "intent",
+          "lang"
+        ]
+      },
+      "errors": [
+        400,
+        404,
+        422
+      ],
+      "response": {
+        "status": 201,
+        "schema": {
+          "$ref": "alert.schema.json"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/alerts/{alert_id}/actions",
+      "pathParameters": {
+        "type": "object",
+        "properties": {
+          "alert_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "alert_id"
+        ]
+      },
+      "body": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "action": {
+            "enum": [
+              "seen",
+              "ack",
+              "cancel",
+              "resolve"
+            ]
+          }
+        },
+        "required": [
+          "token",
+          "action"
+        ]
+      },
+      "tokenByAction": {
+        "seen": "caregiver",
+        "ack": "caregiver",
+        "cancel": "elder",
+        "resolve": "elder"
+      },
+      "errors": [
+        403,
+        404,
+        422
+      ],
+      "response": {
+        "status": 200,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "alert_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "state": {
+              "$ref": "state.schema.json"
+            }
+          },
+          "required": [
+            "alert_id",
+            "state"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/alerts/{alert_id}/receipt",
+      "pathParameters": {
+        "type": "object",
+        "properties": {
+          "alert_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "alert_id"
+        ]
+      },
+      "query": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807,
+            "default": 0
+          }
+        },
+        "required": []
+      },
+      "description": "Return rows in sequence order with seq strictly greater than since.",
+      "errors": [
+        400,
+        404,
+        422
+      ],
+      "response": {
+        "status": 200,
+        "schema": {
+          "type": "array",
+          "items": {
+            "$ref": "receipt.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/caregiver/alert",
+      "query": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "description": "elder_phone is present in ACK.",
+      "errors": [
+        404,
+        422
+      ],
+      "response": {
+        "status": 200,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "alert_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "state": {
+              "$ref": "state.schema.json"
+            },
+            "intent": {
+              "type": "string",
+              "minLength": 1
+            },
+            "lang": {
+              "enum": [
+                "en",
+                "hi",
+                "kn"
+              ]
+            },
+            "elder_name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "elder_phone": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "alert_id",
+            "state",
+            "intent",
+            "lang",
+            "elder_name"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/push/vapid",
+      "response": {
+        "status": 200,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "public_key": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{87}$"
+            }
+          },
+          "required": [
+            "public_key"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/push/subscribe",
+      "body": {
+        "type": "object",
+        "properties": {
+          "caregiver_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "pairing_code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "endpoint": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048
+          },
+          "keys": {
+            "type": "object",
+            "properties": {
+              "p256dh": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{87}={0,2}$"
+              },
+              "auth": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{22}={0,2}$"
+              }
+            },
+            "required": [
+              "p256dh",
+              "auth"
+            ]
+          }
+        },
+        "required": [
+          "caregiver_id",
+          "pairing_code",
+          "endpoint",
+          "keys"
+        ]
+      },
+      "errors": [
+        400,
+        403,
+        422
+      ],
+      "response": {
+        "status": 200,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": true
+            }
+          },
+          "required": [
+            "ok"
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/sw.js",
+      "mediaType": "application/javascript",
+      "response": {
+        "status": 200,
+        "schema": {
+          "type": "string"
+        }
+      }
+    }
+  ],
+  "websockets": [
+    {
+      "path": "/ws/elder/{elder_id}",
+      "pathParameters": {
+        "type": "object",
+        "properties": {
+          "elder_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "elder_id"
+        ]
+      },
+      "query": {
+        "type": "object",
+        "properties": {
+          "alert_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "since": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9223372036854775807,
+            "default": 0
+          }
+        },
+        "required": []
+      },
+      "messagesFromServer": {
+        "$ref": "frame.schema.json"
+      },
+      "description": "For a nonzero since, supply alert_id. Omit both to receive receipts for all alerts for this elder. Replay begins strictly after the cursor. An UNREACHABLE receipt is followed by its telephone handoff frame.",
+      "invalidRequestCloseCode": 1008
+    },
+    {
+      "path": "/ws/caregiver",
+      "firstMessageFromClient": {
+        "type": "object",
+        "properties": {
+          "caregiver_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "pairing_code": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "caregiver_id",
+          "pairing_code"
+        ]
+      },
+      "messagesFromServer": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ready"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "alert"
+              },
+              "token": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "type",
+              "token"
+            ]
+          }
+        ]
+      },
+      "invalidPairingCloseCode": 1008
+    }
+  ]
+}
