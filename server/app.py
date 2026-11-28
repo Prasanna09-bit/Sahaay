@@ -1,13 +1,13 @@
 import asyncio
 import logging
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from secrets import compare_digest, token_urlsafe
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -142,6 +142,60 @@ def action(alert_id: str, body: Action):
             append_receipt(con, alert_id, target, actor)
             state = target
         return {"alert_id": alert_id, "state": state}
+
+
+@app.get("/api/alerts/{alert_id}/receipt")
+def receipts(alert_id: str, since: int = 0):
+    if not 0 <= since <= 2**63 - 1:
+        raise HTTPException(400, "Invalid receipt cursor")
+    with connect() as con:
+        alert_or_404(con, alert_id)
+        return [dict(row) for row in con.execute(
+            "SELECT * FROM receipts WHERE alert_id=? AND seq>? ORDER BY seq", (alert_id, since)
+        )]
+
+
+@app.websocket("/ws/elder/{elder_id}")
+async def elder_stream(ws: WebSocket, elder_id: str):
+    alert_id = ws.query_params.get("alert_id")
+    try:
+        since = int(ws.query_params.get("since", "0"))
+        if not 0 <= since <= 2**63 - 1 or (since and not alert_id):
+            raise ValueError
+    except ValueError:
+        await ws.close(1008)
+        return
+    await ws.accept()
+    cursors = {alert_id: since} if alert_id else {}
+    try:
+        while True:
+            with connect() as con:
+                alerts = con.execute(
+                    "SELECT id, state, level, due_at FROM alerts WHERE elder_id=?", (elder_id,)
+                ).fetchall()
+                phone = con.execute('SELECT phone FROM caregivers WHERE "order"=1').fetchone()
+                frames = []
+                for alert in alerts:
+                    key = alert["id"]
+                    if alert_id and key != alert_id:
+                        continue
+                    for receipt in con.execute(
+                        "SELECT * FROM receipts WHERE alert_id=? AND seq>? ORDER BY seq",
+                        (key, cursors.get(key, 0)),
+                    ):
+                        frames.append({"type": "receipt", **dict(receipt)})
+                        if receipt["state"] == "UNREACHABLE" and phone:
+                            frames.append({"type": "state", "alert_id": key, "seq": receipt["seq"],
+                                           "state": "UNREACHABLE", "tel": "tel:" + phone["phone"]})
+                        cursors[key] = receipt["seq"]
+            for frame in frames:
+                await ws.send_json(frame)
+            with suppress(asyncio.TimeoutError):
+                message = await asyncio.wait_for(ws.receive(), timeout=0.25)
+                if message["type"] == "websocket.disconnect":
+                    return
+    except (WebSocketDisconnect, OSError):
+        return
 
 
 @app.get("/")
