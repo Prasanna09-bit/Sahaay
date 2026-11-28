@@ -1,0 +1,11 @@
+[
+  "web/elder/app.js",
+  "web/elder/index.html",
+  "web/elder/styles.css",
+  "web/i18n/en.json",
+  "web/i18n/hi.json",
+  "web/i18n/kn.json",
+  "web/js/receipt.js",
+  "web/js/tts.js",
+  "web/js/voice.js"
+]

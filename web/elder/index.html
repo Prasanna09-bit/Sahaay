@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sahaay</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main hidden>
+    <header>
+      <h1>Sahaay</h1>
+      <label class="language" for="language">
+        <span data-copy="language"></span>
+        <select id="language">
+          <option value="en" lang="en">English</option>
+          <option value="hi" lang="hi">हिन्दी</option>
+          <option value="kn" lang="kn">ಕನ್ನಡ</option>
+        </select>
+      </label>
+    </header>
+    <button id="voice-toggle" type="button" aria-describedby="voice-status" disabled></button>
+    <p id="voice-status" class="notice" role="status"></p>
+    <p id="offline" class="notice" role="status" data-copy="offline" hidden></p>
+    <form id="help">
+      <button id="emergency" type="button" data-copy="emergency"></button>
+      <label for="message" data-copy="messageLabel"></label>
+      <textarea id="message" rows="2" maxlength="240"></textarea>
+      <button id="send" type="submit" data-copy="send"></button>
+      <button id="cancel" type="button" data-copy="cancel" aria-describedby="countdown" disabled></button>
+      <div id="countdown" hidden>
+        <span class="countdown-ring" aria-hidden="true"></span>
+        <span></span>
+      </div>
+    </form>
+    <p id="status" role="status"></p>
+    <section aria-labelledby="history-title">
+      <h2 id="history-title" data-copy="history"></h2>
+      <div id="history" aria-live="polite" aria-relevant="additions"></div>
+    </section>
+  </main>
+  <p id="boot-error" role="alert" hidden>Unable to load Sahaay. · सहायक नहीं खुल सका। · ಸಹಾಯ ತೆರೆಯಲಾಗಲಿಲ್ಲ.</p>
+</body>
+</html>
