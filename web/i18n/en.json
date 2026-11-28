@@ -29,5 +29,20 @@
   "ESCALATED": "There was no answer. We moved on to the next contact.",
   "UNREACHABLE": "Nobody answered.",
   "CANCELLED": "You cancelled the request.",
-  "RESOLVED": "The request was closed."
+  "RESOLVED": "The request was closed.",
+  "voiceArm": "Arm microphone",
+  "voiceDisarm": "Turn microphone off",
+  "voiceStarting": "Microphone is starting…",
+  "voiceListening": "Armed and listening. Say “Help me” or “I fell.”",
+  "voicePermission": "Microphone access is blocked. You can still use the buttons.",
+  "voiceUnavailable": "Voice input is unavailable. Use the buttons to ask for help.",
+  "voiceWakeFailed": "Could not keep the screen awake. Use the buttons to ask for help.",
+  "voicePaused": "Listening paused while the screen was inactive.",
+  "voiceSpeechFailed": "Could not speak the confirmation. Use the buttons to ask for help.",
+  "fallIntent": "I fell and need help.",
+  "voiceReadbackStatus": "I heard “{intent}”",
+  "voiceReadback": "I heard “{intent}” Is that right? Say yes or no.",
+  "voiceConfirm": "Say yes or no. If you stay quiet for eight seconds, the request will be sent.",
+  "voiceRepeat": "Please say your request again.",
+  "voiceDeclined": "Okay. Say your request again when you are ready."
 }

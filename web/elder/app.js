@@ -1,6 +1,9 @@
 import { watchReceipts } from "/js/receipt.js";
+import { createVoice } from "/js/voice.js";
 
 const main = document.querySelector("main");
+const voiceToggle = document.querySelector("#voice-toggle");
+const voiceStatus = document.querySelector("#voice-status");
 const language = document.querySelector("#language");
 const offline = document.querySelector("#offline");
 const form = document.querySelector("#help");
@@ -19,6 +22,19 @@ const elderId = new URLSearchParams(location.search).get("elder_id") || "elder-1
 let active;
 let interval;
 let busy = false;
+let voiceState = "OFF";
+
+const voice = createVoice({
+  language: () => language.value,
+  translate,
+  submit: createAlert,
+  update(state, key, values) {
+    voiceState = state;
+    label(voiceToggle, state === "OFF" ? "voiceArm" : "voiceDisarm");
+    label(voiceStatus, key, values);
+    renderControls();
+  },
+});
 
 function translate(key, values = {}) {
   return copy[language.value][key]?.replace(/\{(\w+)\}/g, (_, name) => values[name] ?? "");
@@ -53,6 +69,7 @@ function renderControls() {
   offline.hidden = navigator.onLine !== false;
   emergency.disabled = send.disabled = unavailable || left > 0;
   cancel.disabled = unavailable || left <= 0;
+  voiceToggle.disabled = voiceState === "OFF" && (unavailable || left > 0);
   countdown.hidden = left <= 0;
   if (left > 0) {
     ring.style.setProperty("--remaining", (left / 5 * 100) + "%");
@@ -110,6 +127,7 @@ function showAlert(alert) {
 
 async function createAlert(intent) {
   if (!intent || busy || remaining() > 0 || navigator.onLine === false) return;
+  if (voiceState !== "OFF") voice.stop();
   busy = true;
   const lang = language.value;
   label(status, "sending");
@@ -168,7 +186,14 @@ try {
     if (!response.ok) throw new Error("Unable to load translations");
     copy[lang] = await response.json();
   }));
-  language.addEventListener("change", updateLanguage);
+  language.addEventListener("change", () => {
+    voice.stop();
+    updateLanguage();
+  });
+  voiceToggle.addEventListener("click", () => {
+    if (voiceState === "OFF") void voice.start();
+    else voice.stop();
+  });
   emergency.addEventListener("click", () => createAlert(translate("emergencyIntent")));
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -179,9 +204,10 @@ try {
     }
   });
   cancel.addEventListener("click", cancelAlert);
-  window.addEventListener("offline", renderControls);
+  window.addEventListener("offline", () => voice.stop());
   window.addEventListener("online", renderControls);
   document.addEventListener("visibilitychange", renderControls);
+  voice.stop();
   updateLanguage();
   main.hidden = false;
 } catch {

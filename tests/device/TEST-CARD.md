@@ -2,7 +2,7 @@
 
 Target: a real Android phone running Chrome, on a phone-reachable HTTPS demo origin. Pair a caregiver device before testing. Record the phone model, Chrome version, installed Hindi and Kannada voices, and evidence when the run is performed.
 
-No Android device run has been recorded. The voice and wake-lock cases require the hand-written listening flow.
+No Android device run has been recorded. Before the Android run, grant microphone access and confirm that speech recognition and read-back work in each language.
 
 | # | Scenario | Expected result | Android result |
 | --- | --- | --- | --- |
