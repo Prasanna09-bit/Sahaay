@@ -116,11 +116,12 @@ function showAlert(alert) {
       if (row.state === "CANCELLED" || row.state === "RESOLVED") dial.hidden = true;
     },
     handoff(url) {
+      interrupted.hidden = true;
       dial.href = url;
       dial.hidden = false;
     },
     connection(connected) {
-      interrupted.hidden = connected;
+      interrupted.hidden = connected || !dial.hidden;
     },
   });
 }
