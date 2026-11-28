@@ -5,14 +5,16 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from secrets import compare_digest, token_urlsafe
 from typing import Literal
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from scripts.seed import main as seed_on_boot
+from server import push
 from server.db import alert_json, append_receipt, connect, deadline, enqueue, reset, stamp
 from server.scheduler import advance
 
@@ -31,10 +33,24 @@ async def schedule():
         await asyncio.sleep(1)
 
 
+async def dispatch(keys):
+    while True:
+        try:
+            job = await asyncio.to_thread(push.claim)
+            if job:
+                await asyncio.to_thread(push.deliver, job, keys)
+                continue
+        except Exception:
+            LOG.exception("Push worker failed")
+        await asyncio.sleep(0.2)
+
+
 @asynccontextmanager
 async def lifespan(app):
     seed_on_boot()
-    tasks = [asyncio.create_task(schedule())]
+    app.state.keys = push.load_keys()
+    push.recover()
+    tasks = [asyncio.create_task(schedule()), asyncio.create_task(dispatch(app.state.keys))]
     try:
         yield
     finally:
@@ -55,6 +71,18 @@ class CreateAlert(BaseModel):
 class Action(BaseModel):
     token: str = Field(min_length=1, max_length=128)
     action: Literal["seen", "ack", "cancel", "resolve"]
+
+
+class Keys(BaseModel):
+    p256dh: str = Field(pattern=r"^[A-Za-z0-9_-]{87}={0,2}$")
+    auth: str = Field(pattern=r"^[A-Za-z0-9_-]{22}={0,2}$")
+
+
+class Subscription(BaseModel):
+    caregiver_id: str
+    pairing_code: str
+    endpoint: str = Field(max_length=2048)
+    keys: Keys
 
 
 def alert_or_404(con, alert_id):
@@ -78,7 +106,7 @@ def by_token(con, token):
 def health():
     with connect() as con:
         con.execute("SELECT 1 FROM alerts LIMIT 1")
-    return {"ok": True, "push": False, "db": True}
+    return {"ok": True, "push": bool(app.state.keys), "db": True}
 
 
 @app.post("/demo/reset")
@@ -196,6 +224,46 @@ async def elder_stream(ws: WebSocket, elder_id: str):
                     return
     except (WebSocketDisconnect, OSError):
         return
+
+
+def paired_caregiver(con, caregiver_id, code):
+    row = con.execute("SELECT pairing_code FROM caregivers WHERE id=?", (caregiver_id,)).fetchone()
+    return bool(row and compare_digest(row["pairing_code"].encode(), code.encode()))
+
+
+@app.get("/api/push/vapid")
+def vapid_public():
+    return {"public_key": app.state.keys["public"]}
+
+
+@app.post("/api/push/subscribe")
+def subscribe(body: Subscription):
+    try:
+        endpoint = urlsplit(body.endpoint)
+        valid = (endpoint.scheme == "https" and endpoint.netloc in {
+            "fcm.googleapis.com", "updates.push.services.mozilla.com",
+            "web.push.apple.com", "wns2-by3p.notify.windows.com",
+        } and endpoint.path.startswith("/") and not endpoint.fragment)
+    except ValueError:
+        valid = False
+    if not valid:
+        raise HTTPException(400, "Unsupported push endpoint")
+    with connect(write=True) as con:
+        if not paired_caregiver(con, body.caregiver_id, body.pairing_code):
+            raise HTTPException(403, "Invalid pairing code")
+        con.execute(
+            """INSERT INTO subs VALUES (?,?,?,?,?,0)
+               ON CONFLICT(endpoint) DO UPDATE SET caregiver_id=excluded.caregiver_id,
+               p256dh=excluded.p256dh, auth=excluded.auth, fixture=0""",
+            (uuid4().hex, body.caregiver_id, body.endpoint, body.keys.p256dh, body.keys.auth),
+        )
+    return {"ok": True}
+
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(WEB / "sw.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/")
