@@ -21,4 +21,20 @@
 - Two consecutive 20-alert soaks passed. Each run verified five ACKs, five cancellations, five seen alerts that escalated, and five unanswered alerts that escalated.
 - With all clients closed, the scheduler wrote the two escalation receipts at 20.73 s and 40.76 s and the unreachable receipt at 60.79 s. A subsequent WebSocket connection replayed the unreachable receipt and its telephone handoff.
 - Headless Chromium verified the caregiver fallback link, seen action, hold cancellation on pointer movement, successful 800 ms ACK, and telephone link. A mocked service-worker check verified distinct tags and the direct notification ACK request.
-- Physical Android push latency, action buttons and notification visibility, a clean GitHub clone with Docker Compose, and the hosted CI red/revert/green run still require integration verification.
+- Physical Android notification action buttons, a clean GitHub clone with Docker Compose, and the hosted CI red/revert/green run still require integration verification.
+
+## Locked Android push trial
+
+On 29 November 2026 (IST), the tester confirmed that all three numbered notifications arrived while the Android phone running Chrome was locked. The test used the caregiver page over HTTPS and triggered alerts through the API.
+
+| Trial | Provider acceptance after `SENT` | Locked-phone arrival |
+| --- | --- | --- |
+| 1 | 0.38 s | Confirmed |
+| 2 | 1.03 s | Confirmed |
+| 3 | 0.57 s | Confirmed |
+
+Provider acceptance is measured from the server receipts. On-device arrival latency and vibration were not recorded, so the three-second on-device target remains unverified.
+
+## Three-language phone test
+
+On 29 November 2026 (IST), the team confirmed the voice flow worked on their phones in English, Hindi, and Kannada after the Kannada read-back fix. These are tester-reported results. Per-language accuracy, delivery latency, and exact phrases were not recorded.
