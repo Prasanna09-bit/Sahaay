@@ -109,6 +109,7 @@ function showAlert(alert) {
       formatTime(time);
       entry.append(description, " · ", time);
       list.append(entry);
+      if (row.state === "ACK") voice.announce(copy[alert.lang].ACK, alert.lang);
       if (active?.id === alert.id && ["CANCELLED", "RESOLVED", "ACK", "UNREACHABLE"].includes(row.state)) {
         active.deadline = 0;
         renderControls();
