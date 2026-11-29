@@ -62,6 +62,13 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 
 
+class RevalidatingStaticFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 class CreateAlert(BaseModel):
     elder_id: str = Field(min_length=1, max_length=80)
     intent: str = Field(min_length=1, max_length=240)
@@ -333,7 +340,7 @@ def caregiver():
                         headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
 
 
-app.mount("/caregiver", StaticFiles(directory=WEB / "caregiver"))
+app.mount("/caregiver", RevalidatingStaticFiles(directory=WEB / "caregiver"))
 for directory in ("elder", "js", "i18n"):
     if (WEB / directory).is_dir():
-        app.mount(f"/{directory}", StaticFiles(directory=WEB / directory, html=True))
+        app.mount(f"/{directory}", RevalidatingStaticFiles(directory=WEB / directory, html=True))

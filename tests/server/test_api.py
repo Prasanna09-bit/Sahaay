@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.request import urlopen
 
 import websockets
 
@@ -52,6 +53,15 @@ class LiveApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def create(self):
         return await self.get("/api/alerts", {"elder_id": "elder-1", "intent": "Help", "lang": "en"})
+
+    async def test_browser_assets_require_revalidation(self):
+        def cache_control(path):
+            with urlopen(self.base + path, timeout=5) as response:
+                return response.headers.get("Cache-Control")
+
+        for path in ("/elder/", "/js/voice.js", "/i18n/en.json", "/caregiver/app.js"):
+            with self.subTest(path=path):
+                self.assertEqual(await asyncio.to_thread(cache_control, path), "no-cache")
 
     async def test_direct_ack_and_receipt_replay(self):
         primary = (await self.get("/demo/pairings"))[0]
