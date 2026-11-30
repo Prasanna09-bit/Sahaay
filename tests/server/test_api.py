@@ -2,13 +2,16 @@ import asyncio
 import json
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import closing
+from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
 
 import websockets
 
@@ -63,6 +66,76 @@ class LiveApiTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(path=path):
                 self.assertEqual(await asyncio.to_thread(cache_control, path), "no-cache")
 
+    async def test_caregiver_dashboard_and_session_lifecycle(self):
+        jar = CookieJar()
+        clients = [build_opener(HTTPCookieProcessor(cookies)) for cookies in (jar, CookieJar())]
+
+        async def call(client, path, *, body=None, method=None):
+            def send():
+                data = json.dumps(body).encode() if body is not None else None
+                req = Request(self.base + path, data=data, method=method,
+                              headers={"Content-Type": "application/json"})
+                try:
+                    with clients[client].open(req, timeout=5) as response:
+                        return response.status, json.load(response), response.headers
+                except HTTPError as error:
+                    with error:
+                        return error.code, json.load(error), error.headers
+            return await asyncio.to_thread(send)
+
+        session_path = "/api/caregiver/session"
+        dashboard = "/api/caregiver/dashboard"
+        self.assertEqual((await call(0, dashboard))[0], 401)
+        pairings = await self.get("/demo/pairings")
+        for client, person in enumerate(pairings[:2]):
+            credentials = {"caregiver_id": person["id"], "name": person["name"],
+                           "pairing_code": person["pairing_code"]}
+            self.assertEqual((await call(client, session_path, body={**credentials, "name": "Wrong"}))[0], 401)
+            self.assertEqual((await call(client, session_path, body={**credentials, "pairing_code": "Wrong"}))[0], 401)
+            code, _, headers = await call(client, session_path, body={
+                **credentials, "name": person["name"].upper().replace(" ", "   "),
+            })
+            self.assertEqual(code, 200)
+            self.assertIn("HttpOnly", headers["Set-Cookie"])
+            self.assertIn("Max-Age=604800", headers["Set-Cookie"])
+
+        cookie = next(iter(jar))
+        endpoint = self.ws + "/ws/caregiver?session=1"
+        ws_headers = {"Cookie": f"{cookie.name}={cookie.value}"}
+        async with websockets.connect(endpoint, additional_headers=ws_headers) as stream:
+            self.assertEqual(json.loads(await stream.recv())["type"], "ready")
+            alert = await self.create()
+            _, primary, headers = await call(0, dashboard)
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            delivery = primary["active"][0]
+            self.assertEqual((delivery["alert_id"], delivery["intent"]), (alert["id"], "Help"))
+            self.assertEqual((await call(1, dashboard))[1]["active"], [])
+            rows = await self.get(f"/api/alerts/{alert['id']}/receipt")
+            self.assertEqual([row["state"] for row in rows], ["SENT"])
+            frame = json.loads(await asyncio.wait_for(stream.recv(), 3))
+            self.assertEqual(frame, {"type": "alert", "token": delivery["token"]})
+            await self.get(f"/api/alerts/{alert['id']}/actions", {"action": "ack", "token": delivery["token"]})
+            _, updated, _ = await call(0, dashboard)
+            self.assertEqual(updated["active"], [])
+            self.assertEqual(updated["recent"][0]["state"], "ACK")
+            self.assertEqual((await call(1, dashboard))[1]["recent"], [])
+
+            for client in (0, 1):
+                self.assertEqual((await call(client, "/api/push/subscribe", body={
+                    "endpoint": f"https://fcm.googleapis.com/fcm/send/test-{client}",
+                    "keys": {"p256dh": "a" * 87, "auth": "b" * 22},
+                }))[0], 200)
+                self.assertTrue((await call(client, dashboard))[1]["notifications_enabled"])
+            self.assertEqual((await call(0, session_path, method="DELETE"))[0], 200)
+            with self.assertRaises(websockets.exceptions.ConnectionClosedError):
+                await asyncio.wait_for(stream.recv(), 3)
+
+        self.assertEqual((await call(0, dashboard))[0], 401)
+        self.assertTrue((await call(1, dashboard))[1]["notifications_enabled"])
+        with closing(sqlite3.connect(Path(self.environment["SAHAAY_DATA"]) / "sahaay.db")) as con:
+            endpoints = con.execute("SELECT endpoint FROM subs WHERE fixture=0").fetchall()
+        self.assertEqual(endpoints, [("https://fcm.googleapis.com/fcm/send/test-1",)])
+
     async def test_direct_ack_and_receipt_replay(self):
         primary = (await self.get("/demo/pairings"))[0]
         async with websockets.connect(self.ws + "/ws/caregiver") as caregiver:
@@ -86,7 +159,6 @@ class LiveApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((frame["seq"], frame["state"]), (3, "RESOLVED"))
 
     async def test_killed_process_keeps_deadline_and_recovers_ladder(self):
-        import sqlite3
         from datetime import datetime, timedelta
 
         alert = await self.create()
@@ -94,7 +166,7 @@ class LiveApiTests(unittest.IsolatedAsyncioTestCase):
         alert_id = alert["id"]
         self.stop(self.process, kill=True)
         created = datetime.fromisoformat(alert["created_at"]) - timedelta(seconds=41)
-        with sqlite3.connect(Path(self.environment["SAHAAY_DATA"]) / "sahaay.db") as con:
+        with closing(sqlite3.connect(Path(self.environment["SAHAAY_DATA"]) / "sahaay.db")) as con, con:
             con.execute("UPDATE alerts SET created_at=?, due_at=? WHERE id=?", (
                 created.isoformat(timespec="milliseconds"),
                 (created + timedelta(seconds=20)).isoformat(timespec="milliseconds"),

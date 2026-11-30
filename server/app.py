@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import logging
 import os
 from contextlib import asynccontextmanager, suppress
@@ -8,7 +9,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -22,6 +23,8 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 DEMO = os.getenv("SAHAAY_DEMO") == "1"
 ACTIVE = {"SENT", "PUSHED", "SEEN", "ESCALATED"}
 LOG = logging.getLogger(__name__)
+SESSION_COOKIE = "sahaay_caregiver"
+SESSION_LIFETIME = 7 * 24 * 60 * 60
 
 
 async def schedule():
@@ -86,10 +89,103 @@ class Keys(BaseModel):
 
 
 class Subscription(BaseModel):
-    caregiver_id: str
-    pairing_code: str
+    caregiver_id: str | None = Field(default=None, max_length=80)
+    pairing_code: str | None = Field(default=None, max_length=128)
     endpoint: str = Field(max_length=2048)
     keys: Keys
+
+
+class CaregiverSignIn(BaseModel):
+    caregiver_id: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=120)
+    pairing_code: str = Field(min_length=1, max_length=128)
+
+
+def session_hash(request):
+    token = request.cookies.get(SESSION_COOKIE, "")
+    return hashlib.sha256(token.encode()).hexdigest() if token else None
+
+
+def caregiver_session(con, request):
+    return con.execute(
+        """SELECT s.*, c.name FROM caregiver_sessions s JOIN caregivers c ON c.id=s.caregiver_id
+           WHERE s.token_hash=? AND s.expires_at>?""",
+        (session_hash(request), stamp()),
+    ).fetchone()
+
+
+def remove_session(con, token_hash):
+    session = con.execute(
+        "DELETE FROM caregiver_sessions WHERE token_hash=? RETURNING caregiver_id, push_endpoint",
+        (token_hash,),
+    ).fetchone()
+    if session and session["push_endpoint"]:
+        con.execute("DELETE FROM subs WHERE caregiver_id=? AND endpoint=?",
+                    (session["caregiver_id"], session["push_endpoint"]))
+
+
+@app.post("/api/caregiver/session")
+def sign_in(body: CaregiverSignIn, request: Request, response: Response):
+    caregiver_id = body.caregiver_id.strip()
+    token = token_urlsafe(32)
+    with connect(write=True) as con:
+        caregiver = con.execute("SELECT name, pairing_code FROM caregivers WHERE id=?", (caregiver_id,)).fetchone()
+        if (not caregiver
+                or not compare_digest(caregiver["pairing_code"].encode(), body.pairing_code.encode())
+                or " ".join(caregiver["name"].casefold().split()) != " ".join(body.name.casefold().split())):
+            raise HTTPException(401, "Check your caregiver ID, assigned name, and pairing code.")
+        previous = caregiver_session(con, request)
+        endpoint = None
+        if previous and previous["caregiver_id"] == caregiver_id:
+            endpoint = previous["push_endpoint"]
+            con.execute("DELETE FROM caregiver_sessions WHERE token_hash=?", (previous["token_hash"],))
+        else:
+            remove_session(con, session_hash(request))
+        con.execute("DELETE FROM caregiver_sessions WHERE expires_at<=? AND push_endpoint IS NULL", (stamp(),))
+        con.execute("INSERT INTO caregiver_sessions VALUES (?,?,?,?)",
+                    (hashlib.sha256(token.encode()).hexdigest(), caregiver_id,
+                     deadline(stamp(), SESSION_LIFETIME), endpoint))
+    response.set_cookie(SESSION_COOKIE, token, max_age=SESSION_LIFETIME, httponly=True,
+                        secure=request.url.scheme == "https", samesite="strict")
+    response.headers["Cache-Control"] = "no-store"
+    return {"name": caregiver["name"]}
+
+
+@app.delete("/api/caregiver/session")
+def sign_out(request: Request, response: Response):
+    with connect(write=True) as con:
+        remove_session(con, session_hash(request))
+    response.delete_cookie(SESSION_COOKIE)
+    response.headers["Cache-Control"] = "no-store"
+    return {"ok": True}
+
+
+@app.get("/api/caregiver/dashboard")
+def caregiver_dashboard(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with connect() as con:
+        session = caregiver_session(con, request)
+        if not session:
+            raise HTTPException(401, "Sign in to see your caregiver dashboard.")
+        caregiver_id = session["caregiver_id"]
+        rows = """SELECT a.id AS alert_id, a.state, a.intent, a.lang, a.created_at,
+                         e.name AS elder_name, d.token
+                  FROM deliveries d JOIN alerts a ON a.id=d.alert_id
+                  JOIN elders e ON e.id=a.elder_id WHERE d.caregiver_id=?"""
+        active = con.execute(rows + """
+            AND a.state IN ('SENT','PUSHED','SEEN','ESCALATED') ORDER BY a.created_at DESC, a.id
+            """, (caregiver_id,))
+        recent = con.execute(rows + """
+            AND a.state IN ('ACK','CANCELLED','UNREACHABLE','RESOLVED') ORDER BY a.created_at DESC, a.id LIMIT 10
+            """, (caregiver_id,))
+        registered = con.execute(
+            "SELECT endpoint FROM subs WHERE caregiver_id=? AND fixture=0 ORDER BY rowid DESC LIMIT 1",
+            (caregiver_id,),
+        ).fetchone()
+        endpoint = session["push_endpoint"] if registered and registered["endpoint"] == session["push_endpoint"] else None
+        return {"caregiver": {"id": caregiver_id, "name": session["name"]},
+                "notifications_enabled": bool(endpoint), "notification_endpoint": endpoint,
+                "active": [dict(row) for row in active], "recent": [dict(row) for row in recent]}
 
 
 def alert_or_404(con, alert_id):
@@ -252,12 +348,23 @@ def paired_caregiver(con, caregiver_id, code):
 
 @app.websocket("/ws/caregiver")
 async def caregiver_stream(ws: WebSocket):
+    use_session = ws.query_params.get("session") == "1"
+    origin = ws.headers.get("origin")
+    if use_session and origin and origin not in {f"http://{ws.url.netloc}", f"https://{ws.url.netloc}"}:
+        await ws.close(1008)
+        return
     await ws.accept()
     try:
-        body = await asyncio.wait_for(ws.receive_json(), timeout=5)
-        caregiver_id, code = body["caregiver_id"], body["pairing_code"]
+        if not use_session:
+            body = await asyncio.wait_for(ws.receive_json(), timeout=5)
+            caregiver_id, code = body["caregiver_id"], body["pairing_code"]
         with connect() as con:
-            authorized = paired_caregiver(con, caregiver_id, code)
+            if use_session:
+                session = caregiver_session(con, ws)
+                authorized = bool(session)
+                caregiver_id = session["caregiver_id"] if session else None
+            else:
+                authorized = paired_caregiver(con, caregiver_id, code)
     except (ValueError, KeyError, TypeError, AttributeError, asyncio.TimeoutError):
         await ws.close(1008)
         return
@@ -271,7 +378,8 @@ async def caregiver_stream(ws: WebSocket):
     try:
         while True:
             with connect() as con:
-                if not paired_caregiver(con, caregiver_id, code):
+                authorized = caregiver_session(con, ws) if use_session else paired_caregiver(con, caregiver_id, code)
+                if not authorized:
                     await ws.close(1008)
                     return
                 jobs = con.execute(
@@ -300,7 +408,7 @@ def vapid_public():
 
 
 @app.post("/api/push/subscribe")
-def subscribe(body: Subscription):
+def subscribe(body: Subscription, request: Request):
     try:
         endpoint = urlsplit(body.endpoint)
         valid = (endpoint.scheme == "https" and endpoint.netloc in {
@@ -312,14 +420,28 @@ def subscribe(body: Subscription):
     if not valid:
         raise HTTPException(400, "Unsupported push endpoint")
     with connect(write=True) as con:
-        if not paired_caregiver(con, body.caregiver_id, body.pairing_code):
-            raise HTTPException(403, "Invalid pairing code")
+        session = None
+        if body.caregiver_id is not None or body.pairing_code is not None:
+            if not body.caregiver_id or not body.pairing_code or not paired_caregiver(con, body.caregiver_id, body.pairing_code):
+                raise HTTPException(403, "Invalid pairing code")
+            caregiver_id = body.caregiver_id
+        else:
+            session = caregiver_session(con, request)
+            if not session:
+                raise HTTPException(401, "Sign in to enable notifications.")
+            caregiver_id = session["caregiver_id"]
+            if session["push_endpoint"] and session["push_endpoint"] != body.endpoint:
+                con.execute("DELETE FROM subs WHERE caregiver_id=? AND endpoint=?",
+                            (caregiver_id, session["push_endpoint"]))
         con.execute(
-            """INSERT INTO subs VALUES (?,?,?,?,?,0)
-               ON CONFLICT(endpoint) DO UPDATE SET caregiver_id=excluded.caregiver_id,
-               p256dh=excluded.p256dh, auth=excluded.auth, fixture=0""",
-            (uuid4().hex, body.caregiver_id, body.endpoint, body.keys.p256dh, body.keys.auth),
+            "INSERT OR REPLACE INTO subs VALUES (?,?,?,?,?,0)",
+            (uuid4().hex, caregiver_id, body.endpoint, body.keys.p256dh, body.keys.auth),
         )
+        if session:
+            con.execute("UPDATE caregiver_sessions SET push_endpoint=NULL WHERE push_endpoint=?",
+                        (body.endpoint,))
+            con.execute("UPDATE caregiver_sessions SET push_endpoint=? WHERE token_hash=?",
+                        (body.endpoint, session["token_hash"]))
     return {"ok": True}
 
 
@@ -340,6 +462,9 @@ def caregiver():
                         headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
 
 
+assets = WEB.parent / "assets"
+if assets.is_dir():
+    app.mount("/assets", RevalidatingStaticFiles(directory=assets))
 app.mount("/caregiver", RevalidatingStaticFiles(directory=WEB / "caregiver"))
 for directory in ("elder", "js", "i18n"):
     if (WEB / directory).is_dir():

@@ -12,6 +12,10 @@ CREATE TABLE IF NOT EXISTS elders(id TEXT PRIMARY KEY, name TEXT, phone TEXT);
 CREATE TABLE IF NOT EXISTS caregivers(
     id TEXT PRIMARY KEY, name TEXT, phone TEXT, "order" INTEGER UNIQUE, pairing_code TEXT
 );
+CREATE TABLE IF NOT EXISTS caregiver_sessions(
+    token_hash TEXT PRIMARY KEY, caregiver_id TEXT NOT NULL REFERENCES caregivers(id),
+    expires_at TEXT NOT NULL, push_endpoint TEXT
+);
 CREATE TABLE IF NOT EXISTS alerts(
     id TEXT PRIMARY KEY, elder_id TEXT REFERENCES elders(id), state TEXT, intent TEXT,
     lang TEXT, created_at TEXT, due_at TEXT, level INTEGER, token TEXT UNIQUE, origin TEXT
@@ -30,6 +34,7 @@ CREATE TABLE IF NOT EXISTS deliveries(
     PRIMARY KEY(alert_id, caregiver_id)
 );
 CREATE INDEX IF NOT EXISTS alert_deadlines ON alerts(due_at) WHERE due_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS deliveries_by_caregiver ON deliveries(caregiver_id);
 """
 
 
@@ -121,6 +126,6 @@ def seed(con):
 
 def reset():
     with connect(write=True) as con:
-        for table in ("deliveries", "receipts", "alerts", "subs", "caregivers", "elders"):
+        for table in ("deliveries", "receipts", "alerts", "subs", "caregiver_sessions", "caregivers", "elders"):
             con.execute(f"DELETE FROM {table}")
         seed(con)
