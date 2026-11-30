@@ -16,7 +16,7 @@ This configuration is for demo data on a trusted network. The Compose configurat
 ## Pair an Android phone
 
 1. Serve the app at a phone-reachable HTTPS origin trusted by the browser. For example, run Caddy on the Compose host with a DNS name and use `SAHAAY_HOST=your-demo-host caddy run --config infra/Caddyfile --adapter caddyfile`. Use the same origin for pairing and creating alerts. Set `SAHAAY_PUBLIC_ORIGIN` in the server environment if the reverse proxy cannot convey the public origin.
-2. Run `curl -fsS http://localhost:8080/demo/pairings` on the host. Open `/caregiver/` on the phone, enter the caregiver ID and pairing code, and select **Enable notifications**. Use distinct browser profiles or devices to pair each contact.
+2. Run `curl -fsS http://localhost:8080/demo/pairings` on the host. Open `/caregiver/` on the phone and sign in with the caregiver ID, assigned name, and pairing code. Select **Enable notifications** on the dashboard. Use distinct browser profiles or devices to pair each contact.
 3. Lock the phone and create an alert against the HTTPS origin. In the example, replace `your-demo-host` with the hostname from step 1.
 
 ```sh
@@ -25,9 +25,11 @@ curl -fsS https://your-demo-host/api/alerts \
   -d '{"elder_id":"elder-1","intent":"Please call me","lang":"en"}'
 ```
 
-A tap opens the alert and records `SEEN`. The caregiver can hold the ACK button for 800 ms or choose **On my way** in the notification to acknowledge. For the audio fallback, enter the same pairing details, select **Keep this page open for alerts** and leave the page in the foreground. It plays a three-second tone and shows an alert link.
+Opening an alert from the dashboard or notification records `SEEN`. The caregiver can hold the ACK button for 800 ms or choose **On my way** in the notification to acknowledge. For the audio fallback, select **Play alerts while this page is open** on the dashboard and leave the page in the foreground. It plays a three-second tone and shows an alert link. Signing out removes that session's push registration.
 
 `POST /demo/reset` replaces the demo data and pairing codes while retaining VAPID keys. Re-pair the phones afterward. Reset clears the receipt timeline, so capture any evidence first.
+
+The dashboard uses `POST /api/caregiver/session` to sign in, `GET /api/caregiver/dashboard` to read the signed-in caregiver's alert lists and notification status, and `DELETE /api/caregiver/session` to sign out. The browser uses the session cookie for `POST /api/push/subscribe` and `/ws/caregiver?session=1`. Existing pairing-code clients and notification links can still use their original endpoints.
 
 ## Integration surface for Person A
 

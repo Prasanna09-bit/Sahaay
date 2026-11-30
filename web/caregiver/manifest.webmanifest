@@ -1,0 +1,26 @@
+{
+  "id": "/caregiver/",
+  "name": "Sahaay Caregiver",
+  "short_name": "Sahaay Care",
+  "description": "Receive and respond to requests from the elder you care for.",
+  "start_url": "/caregiver/",
+  "scope": "/caregiver/",
+  "display": "standalone",
+  "lang": "en",
+  "background_color": "#f2f5fa",
+  "theme_color": "#19273b",
+  "icons": [
+    {
+      "src": "/assets/app-caregiver-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/app-caregiver-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

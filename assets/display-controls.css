@@ -1,0 +1,111 @@
+.display-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  align-items: center;
+  gap: .9rem;
+}
+.brand {
+  display: block;
+  width: 100%;
+  max-width: 11rem;
+  height: auto;
+}
+[data-theme="night"] .brand { filter: invert(.88) hue-rotate(180deg); }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#night-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 48px;
+  padding: .4rem .55rem;
+  border-color: var(--border);
+  color: var(--ink);
+  background: var(--surface);
+}
+.language-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 48px;
+  gap: .35rem;
+  margin-top: 1rem;
+  padding: .4rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .8rem;
+}
+.language-picker button, .language-menu {
+  min-height: 48px;
+  border: 2px solid var(--border);
+  border-radius: .5rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+.language-picker button {
+  min-width: 0;
+  padding: .35rem .15rem;
+  font-size: clamp(.85rem, 4vw, 1rem);
+}
+.language-picker button[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary-border);
+  color: #fff;
+}
+.language-menu {
+  position: relative;
+  display: grid;
+}
+.language-menu::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: .55rem;
+  height: .55rem;
+  margin: auto;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-.12rem) rotate(45deg);
+  pointer-events: none;
+}
+.language-menu select {
+  appearance: none;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0;
+  cursor: pointer;
+}
+.language-menu option { font-size: 1rem; }
+#night-mode-state {
+  padding: .08rem .45rem;
+  border-radius: .35rem;
+  background: var(--waiting-bg);
+}
+.language-menu option { background: var(--surface); }
+
+.install-options {
+  margin-block: 1.25rem .5rem;
+}
+.install-options [hidden] { display: none; }
+.install-button,
+.install-help summary {
+  min-height: 48px;
+  border: 2px solid var(--border);
+  border-radius: .65rem;
+  padding: .5rem .75rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+.install-help summary { width: fit-content; }
+.install-help p { margin-block: .65rem; }

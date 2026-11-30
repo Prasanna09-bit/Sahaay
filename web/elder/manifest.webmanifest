@@ -1,0 +1,26 @@
+{
+  "id": "/elder/",
+  "name": "Sahaay Elder",
+  "short_name": "Sahaay Elder",
+  "description": "Ask your caregiver for help by voice or message.",
+  "start_url": "/elder/",
+  "scope": "/elder/",
+  "display": "standalone",
+  "lang": "en",
+  "background_color": "#f2f5fa",
+  "theme_color": "#263e8f",
+  "icons": [
+    {
+      "src": "/assets/app-elder-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/app-elder-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

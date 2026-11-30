@@ -51,7 +51,7 @@ function addFragment(parts, fragment) {
   return true;
 }
 
-export function createVoice({ language, translate, update, submit }) {
+export function createVoice({ language, translate, update, submit, draft }) {
   let state = "OFF";
   let session = 0;
   let mic;
@@ -117,14 +117,14 @@ export function createVoice({ language, translate, update, submit }) {
     });
   }
 
-  async function start() {
+  async function start(dictating = false) {
     if (state !== "OFF") return;
     if (!recognition || !navigator.mediaDevices?.getUserMedia) {
-      stop("voiceUnavailable");
+      stop(dictating ? "dictationUnavailable" : "voiceUnavailable");
       return;
     }
     const generation = ++session;
-    transition("ARMING", "voiceStarting");
+    transition(dictating ? "DICTATING" : "ARMING", dictating ? "dictationStarting" : "voiceStarting");
     if (closingMic) await closingMic.catch(() => {});
     if (playback) await playback.catch(() => {});
     if (generation !== session) return;
@@ -132,12 +132,17 @@ export function createVoice({ language, translate, update, submit }) {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       for (const track of stream.getTracks()) track.stop();
     } catch {
-      if (generation === session) stop("voicePermission");
+      if (generation === session) stop(dictating ? "dictationPermission" : "voicePermission");
       return;
     }
     if (generation !== session) return;
     if (document.hidden) {
-      recover();
+      if (dictating) stop("dictationStopped");
+      else recover();
+      return;
+    }
+    if (dictating) {
+      listen();
       return;
     }
     try {
@@ -177,15 +182,21 @@ export function createVoice({ language, translate, update, submit }) {
   }
 
   function listen() {
-    if ((state !== "ARMED" && state !== "CONFIRM") || document.hidden || mic) return;
+    if (!["ARMED", "CONFIRM", "DICTATING"].includes(state) || document.hidden || mic) return;
     const instance = new recognition();
     mic = instance;
     const startedAt = performance.now();
-    const capturingRequest = state === "ARMED";
+    const dictating = state === "DICTATING";
+    const capturingRequest = state === "ARMED" || dictating;
     const parts = [];
     let settle;
     function finishCapture() {
       clearTimeout(settle);
+      if (state === "DICTATING") {
+        const wording = parts.join(" ").trim().replace(/\s+/gu, " ");
+        stop(wording ? draft(wording) : "dictationNoMatch");
+        return;
+      }
       if (state === "ARMED" && parts.length) recognizeRequest(parts.splice(0).join(" "));
     }
     instance.lang = locales[language()];
@@ -193,7 +204,10 @@ export function createVoice({ language, translate, update, submit }) {
     instance.interimResults = capturingRequest;
     instance.onstart = () => {
       if (mic !== instance) return;
-      if (capturingRequest) {
+      if (dictating) {
+        update(state, "dictationListening");
+        restart = setTimeout(endDictation, 20000);
+      } else if (capturingRequest) {
         if (!unrecognized) update(state, "voiceListening");
       } else {
         if (confirmation === undefined) {
@@ -230,11 +244,20 @@ export function createVoice({ language, translate, update, submit }) {
     };
     instance.onnomatch = () => {
       if (mic !== instance || !capturingRequest || parts.length) return;
+      if (dictating) {
+        stop("dictationNoMatch");
+        return;
+      }
       unrecognized = true;
       update(state, "voiceNoMatch");
     };
     instance.onerror = ({ error }) => {
       if (mic !== instance) return;
+      if (dictating) {
+        stop(({ "not-allowed": "dictationPermission", "no-speech": "dictationNoMatch" })[error]
+          ?? "dictationUnavailable");
+        return;
+      }
       if (["not-allowed", "service-not-allowed", "audio-capture", "language-not-supported", "network"].includes(error)) {
         stop(error === "not-allowed" ? "voicePermission" : "voiceUnavailable");
       }
@@ -243,7 +266,7 @@ export function createVoice({ language, translate, update, submit }) {
       if (mic !== instance) return;
       mic = undefined;
       finishCapture();
-      if (state === "HEARD") return;
+      if (dictating || state === "HEARD") return;
       if (state === "ARMED" && !unrecognized) update(state, "voiceStarting");
       schedule(performance.now() - startedAt);
     };
@@ -251,7 +274,23 @@ export function createVoice({ language, translate, update, submit }) {
       instance.start();
     } catch {
       mic = undefined;
-      schedule(0);
+      if (dictating) stop("dictationUnavailable");
+      else schedule(0);
+    }
+  }
+
+  function endDictation() {
+    if (state !== "DICTATING") return;
+    if (!mic) {
+      stop("dictationStopped");
+      return;
+    }
+    clearTimeout(restart);
+    restart = setTimeout(() => stop("dictationStopped"), 2000);
+    try {
+      mic.stop();
+    } catch {
+      stop("dictationStopped");
     }
   }
 
@@ -337,7 +376,8 @@ export function createVoice({ language, translate, update, submit }) {
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && state !== "OFF") recover();
+    if (document.hidden && state === "DICTATING") stop("dictationStopped");
+    else if (document.hidden && state !== "OFF") recover();
     else if (!document.hidden && resume && navigator.onLine !== false) recover();
     else announceWhenIdle();
   });
@@ -346,6 +386,12 @@ export function createVoice({ language, translate, update, submit }) {
     start() {
       resume = false;
       return start();
+    },
+    dictate() {
+      resume = false;
+      if (state === "DICTATING") return endDictation();
+      if (state !== "OFF") stop();
+      return start(true);
     },
     stop(status) {
       resume = false;

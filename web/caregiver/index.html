@@ -4,30 +4,95 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#19273b">
   <title>Sahaay · Caregiver</title>
   <link rel="stylesheet" href="/caregiver/styles.css">
+  <link rel="stylesheet" href="/assets/display-controls.css">
+  <link rel="manifest" href="/caregiver/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/app-caregiver-192.png">
+  <script src="/js/install.js" defer></script>
   <script src="/caregiver/app.js" defer></script>
 </head>
 <body>
   <main>
-    <a class="brand" href="/caregiver/">Sahaay</a>
-    <section id="pair" hidden>
-      <h1>Enable caregiver alerts</h1>
+    <header class="display-header">
+      <a class="home-link" href="/caregiver/"><img class="brand" src="/assets/sahaay_wordmark.png" width="1779" height="884" alt="Sahaay"></a>
+      <button id="night-mode" type="button" aria-pressed="false">
+        <span data-copy="nightMode">Night mode</span>
+        <span id="night-mode-state" aria-hidden="true">Off</span>
+      </button>
+    </header>
+    <div class="language-picker" role="group" aria-labelledby="language-label">
+      <span id="language-label" class="sr-only" data-copy="language">Language</span>
+      <button type="button" data-language="en" lang="en" aria-pressed="true">English</button>
+      <button type="button" data-language="hi" lang="hi" aria-pressed="false">हिन्दी</button>
+      <button type="button" data-language="kn" lang="kn" aria-pressed="false">ಕನ್ನಡ</button>
+      <label class="language-menu">
+        <span class="sr-only" data-copy="moreLanguages">More languages</span>
+        <select id="language">
+          <option value="en" lang="en">English</option>
+          <option value="hi" lang="hi">हिन्दी</option>
+          <option value="kn" lang="kn">ಕನ್ನಡ</option>
+        </select>
+      </label>
+    </div>
+    <section id="pair" aria-labelledby="pair-title" hidden>
+      <h1 id="pair-title" data-copy="pairTitle">Caregiver sign-in</h1>
+      <p data-copy="pairHelp">Use the ID, assigned name, and pairing code you received from Sahaay.</p>
       <form id="pair-form">
-        <label>Caregiver ID <input name="caregiver_id" required autocapitalize="none"></label>
-        <label>Pairing code <input name="pairing_code" required autocomplete="off"></label>
-        <button>Enable notifications</button>
-        <button type="button" id="fallback">Keep this page open for alerts</button>
+        <label><span data-copy="caregiverId">Caregiver ID</span> <input name="caregiver_id" required maxlength="80" autocomplete="username" autocapitalize="none"></label>
+        <label><span data-copy="assignedName">Assigned name</span> <input name="name" required maxlength="120"></label>
+        <label><span data-copy="pairingCode">Pairing code</span> <input name="pairing_code" type="password" required maxlength="128" autocomplete="off"></label>
+        <button data-copy="signIn">Sign in</button>
       </form>
     </section>
+    <div id="dashboard" hidden>
+      <h1 tabindex="-1" data-copy="dashboardTitle">Caregiver dashboard</h1>
+      <p id="caregiver-name" class="identity"></p>
+      <section class="needs-attention" aria-labelledby="active-title">
+        <h2 id="active-title" data-copy="activeTitle">Needs attention</h2>
+        <p id="active-empty" data-copy="activeEmpty">No alerts need your attention.</p>
+        <ul id="active-alerts" class="alert-list"></ul>
+      </section>
+      <section aria-labelledby="notifications-title">
+        <h2 id="notifications-title" data-copy="notificationsTitle">Notifications on this device</h2>
+        <p id="notification-status" role="status"></p>
+        <div class="actions">
+          <button type="button" id="enable-notifications" data-copy="enableNotifications">Enable notifications</button>
+          <button type="button" id="fallback" class="secondary" data-copy="enableAudio">Play alerts while this page is open</button>
+        </div>
+        <p id="fallback-status" role="status" hidden></p>
+      </section>
+      <section aria-labelledby="recent-title">
+        <h2 id="recent-title" data-copy="recentTitle">Recent activity</h2>
+        <p id="recent-empty" data-copy="recentEmpty">No completed alerts yet.</p>
+        <ul id="recent-alerts" class="alert-list"></ul>
+      </section>
+    </div>
     <section id="alert" hidden>
+      <a class="back-link" href="/caregiver/" data-copy="back">Back to dashboard</a>
       <h1 id="elder"></h1>
-      <p id="intent"></p>
-      <button id="ack" aria-describedby="hold-hint">Hold to say “On my way”</button>
-      <p id="hold-hint">Hold for just under one second.</p>
+      <dl class="message-box">
+        <dt data-copy="elderMessage">Message from the elder</dt>
+        <dd id="intent" dir="auto"></dd>
+      </dl>
+      <button id="ack" aria-describedby="hold-hint" data-copy="hold">Hold to say “On my way”</button>
+      <p id="hold-hint" data-copy="holdHint">Hold for just under one second.</p>
       <a id="call" class="button" hidden></a>
     </section>
     <p id="status" role="status" aria-live="polite"></p>
+    <div class="install-options" hidden>
+      <button class="install-button" type="button" data-copy="installApp" hidden>Install app</button>
+      <details class="install-help">
+        <summary data-copy="installApp">Install app</summary>
+        <p data-copy="installBrowser">Open this page in Chrome on Android or Safari on iPhone.</p>
+        <p data-copy="installAndroid">In Chrome, open the menu and choose Add to home screen, then Install.</p>
+        <p data-copy="installIOS">In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if you see it.</p>
+      </details>
+    </div>
+    <footer id="account-actions" hidden>
+      <button type="button" id="sign-out" class="secondary" data-copy="signOut">Sign out</button>
+    </footer>
   </main>
 </body>
 </html>

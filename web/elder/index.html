@@ -3,32 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#263e8f">
   <title>Sahaay</title>
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="/assets/display-controls.css">
+  <link rel="manifest" href="/elder/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/app-elder-192.png">
+  <script src="/js/install.js" defer></script>
   <script type="module" src="./app.js"></script>
 </head>
 <body>
   <main hidden>
-    <header>
-      <h1>Sahaay</h1>
-      <label class="language" for="language">
-        <span data-copy="language"></span>
+    <header class="display-header">
+      <h1><img class="brand" src="/assets/sahaay_wordmark.png" width="1779" height="884" alt="Sahaay"></h1>
+      <button id="night-mode" type="button" aria-pressed="false">
+        <span data-copy="nightMode"></span>
+        <span id="night-mode-state" aria-hidden="true"></span>
+      </button>
+    </header>
+    <div class="language-picker" role="group" aria-labelledby="language-label">
+      <span id="language-label" class="sr-only" data-copy="language"></span>
+      <button type="button" data-language="en" lang="en" aria-pressed="true">English</button>
+      <button type="button" data-language="hi" lang="hi" aria-pressed="false">हिन्दी</button>
+      <button type="button" data-language="kn" lang="kn" aria-pressed="false">ಕನ್ನಡ</button>
+      <label class="language-menu">
+        <span class="sr-only" data-copy="moreLanguages"></span>
         <select id="language">
           <option value="en" lang="en">English</option>
           <option value="hi" lang="hi">हिन्दी</option>
           <option value="kn" lang="kn">ಕನ್ನಡ</option>
         </select>
       </label>
-    </header>
-    <button id="voice-toggle" type="button" aria-describedby="voice-status" disabled></button>
-    <p id="voice-status" class="notice" role="status"></p>
+    </div>
+    <section class="voice-panel">
+      <button id="voice-toggle" type="button" aria-describedby="voice-status" disabled>
+        <span class="mic-icon" aria-hidden="true"></span>
+        <span id="voice-label"></span>
+      </button>
+      <p id="voice-status" role="status"></p>
+      <div id="voice-recovery" class="voice-recovery" hidden>
+        <button id="voice-retry" type="button" data-copy="tryVoiceAgain"></button>
+        <button id="voice-type" type="button" data-copy="typeInstead"></button>
+      </div>
+    </section>
     <p id="offline" class="notice" role="status" data-copy="offline" hidden></p>
+    <section id="current-alert" class="notice current-alert" hidden>
+      <p id="current-status" class="current-status" role="status"></p>
+      <a id="current-dial" class="dial" data-copy="dial" hidden></a>
+    </section>
     <form id="help">
       <button id="emergency" type="button" data-copy="emergency"></button>
       <label for="message" data-copy="messageLabel"></label>
+      <button id="dictate" class="dictation-button" type="button" aria-describedby="dictation-status" disabled>
+        <span class="mic-icon" aria-hidden="true"></span>
+        <span id="dictate-label" data-copy="dictationStart"></span>
+      </button>
+      <p id="dictation-status" role="status"></p>
       <textarea id="message" rows="2" maxlength="240"></textarea>
       <button id="send" type="submit" data-copy="send"></button>
-      <button id="cancel" type="button" data-copy="cancel" aria-describedby="countdown" disabled></button>
+      <button id="cancel" type="button" data-copy="cancel" aria-describedby="countdown" hidden disabled></button>
       <div id="countdown" hidden>
         <span class="countdown-ring" aria-hidden="true"></span>
         <span></span>
@@ -37,8 +70,17 @@
     <p id="status" role="status"></p>
     <section aria-labelledby="history-title">
       <h2 id="history-title" data-copy="history"></h2>
-      <div id="history" aria-live="polite" aria-relevant="additions"></div>
+      <div id="history"></div>
     </section>
+    <div class="install-options" hidden>
+      <button class="install-button" type="button" data-copy="installApp" hidden>Install app</button>
+      <details class="install-help">
+        <summary data-copy="installApp">Install app</summary>
+        <p data-copy="installBrowser">Open this page in Chrome on Android or Safari on iPhone.</p>
+        <p data-copy="installAndroid">In Chrome, open the menu and choose Add to home screen, then Install.</p>
+        <p data-copy="installIOS">In Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if you see it.</p>
+      </details>
+    </div>
   </main>
   <p id="boot-error" role="alert" hidden>Unable to load Sahaay. · सहायक नहीं खुल सका। · ಸಹಾಯ ತೆರೆಯಲಾಗಲಿಲ್ಲ.</p>
 </body>
